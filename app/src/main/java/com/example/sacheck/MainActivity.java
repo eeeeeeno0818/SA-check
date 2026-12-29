@@ -1,6 +1,9 @@
 package com.example.sacheck;
 
 import android.app.Activity;
+import android.app.Dialog;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Window;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
@@ -33,6 +36,8 @@ public class MainActivity extends Activity {
     final TextView[] times = new TextView[3], percents = new TextView[3];
     TextView live, wifiLabel, ratioView, totalView;
     StackBar bar;
+    TextView codeView;
+    int netType;
     TextView sim, big, desc, duration, info;
     HeroBackground radar;
     TelephonyManager tm;
@@ -119,6 +124,16 @@ public class MainActivity extends Activity {
         grow(bold(text(connHead, "연결 정보", 18, INK)));
         wifiLabel = bold(text(connHead, "", 14, TEAL));
         info = text(conn, "권한을 허용하면 연결 정보를 보여드려요.", 15, GRAY);
+        LinearLayout chip = row(conn);
+        ((LinearLayout.LayoutParams) chip.getLayoutParams()).topMargin = dp(8);
+        chip.setPadding(dp(14), dp(8), dp(14), dp(8));
+        chip.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22087A66), round(BG, 16), null));
+        codeView = bold(text(chip, "망 — · 표시 —", 14, INK));
+        grow(codeView);
+        bold(text(chip, "ⓘ", 13, TEAL));
+        chip.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { showCodes(); }
+        });
 
         LinearLayout today = card(root, -1, -1);
         bold(text(today, "오늘의 연결", 18, INK));
@@ -140,7 +155,7 @@ public class MainActivity extends Activity {
             percents[i].setGravity(Gravity.END);
             percents[i].setMinWidth(dp(76));
         }
-        text(today, "앱을 켜 둔 시간만 집계해요.", 12, GRAY);
+        text(today, "앱을 켜 둔 동안의 SA·NSA·LTE만 집계해요.", 12, GRAY);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(BG);
@@ -181,7 +196,8 @@ public class MainActivity extends Activity {
         }
         // NR = SA, LTE + 5G 표시(override) = NSA
         int type = tm.getDataNetworkType();
-        int s = 3;
+        netType = type;
+        int s = is3G(type) ? 3 : 4;
         if (type == TelephonyManager.NETWORK_TYPE_NR) s = 0;
         else if (type == TelephonyManager.NETWORK_TYPE_LTE)
             s = override >= TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA ? 1 : 2;
@@ -196,20 +212,21 @@ public class MainActivity extends Activity {
 
         SubscriptionInfo si = getSystemService(SubscriptionManager.class).getActiveSubscriptionInfo(id);
         sim.setText(si == null ? "데이터 SIM 없음" : "SIM " + (si.getSimSlotIndex() + 1) + " · " + si.getCarrierName());
-        big.setText(new String[]{"SA", "NSA", "LTE", "—"}[s]);
-        int accent = s == 0 ? MINT : s == 3 ? 0xFFAFC2C7 : COLORS[s];
+        big.setText(new String[]{"SA", "NSA", "LTE", "3G", "—"}[s]);
+        int accent = s == 0 ? MINT : s < 3 ? COLORS[s] : s == 3 ? 0xFF5CC8FF : 0xFFAFC2C7;
         big.setTextColor(accent);
         radar.setAccent(accent);
-        desc.setText(new String[]{"5G 단독 모드", "LTE 기반 5G (추정)", "LTE 연결 (SA 아님)", "LTE·5G 연결 없음"}[s]);
+        desc.setText(new String[]{"5G 단독 모드", "LTE 기반 5G (추정)", "LTE 연결", "3G 연결", "LTE·5G 연결 없음"}[s]);
         duration.setText("현재 상태  " + time(now - since));
 
         ConnectivityManager cm = getSystemService(ConnectivityManager.class);
         NetworkCapabilities c = cm.getNetworkCapabilities(cm.getActiveNetwork());
         boolean wifi = c != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
         wifiLabel.setText(wifi ? "Wi-Fi 사용 중" : "Wi-Fi 미사용");
-        info.setText(s == 3 ? "지금은 LTE·5G 데이터 망이 확인되지 않아요."
-                : "안드로이드가 데이터 망을 " + (s == 0 ? "5G NR" : "LTE") + "로 보고했어요."
-                + (s == 1 ? " 5G 표시도 함께 감지됐어요." : ""));
+        info.setText(s == 4 ? "지금은 LTE·5G 데이터 망이 확인되지 않아요."
+                : "안드로이드가 데이터 망을 " + new String[]{"5G NR", "LTE", "LTE", "3G"}[s] + "로 보고했어요."
+                + (s == 1 ? " 5G 표시도 함께 감지됐어요." : s == 3 ? " 통계에는 넣지 않아요." : ""));
+        codeView.setText("망 " + type + " · 표시 " + override);
         live.setText("● 실시간 감지 중");
         live.setTextColor(TEAL);
 
@@ -269,6 +286,66 @@ public class MainActivity extends Activity {
                 x += width;
             }
         }
+    }
+
+    static boolean is3G(int t) {
+        switch (t) {
+            case 3: case 5: case 6: case 8: case 9: case 10: case 12: case 14: case 15: case 17: return true;
+            default: return false;
+        }
+    }
+
+    GradientDrawable round(int color, int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        return g;
+    }
+
+    void showCodes() {
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(18), dp(22), dp(12));
+        box.setBackground(round(0xFFFFFFFF, 24));
+        bold(text(box, "보고 번호 안내", 20, INK));
+        text(box, "지금 값은 초록색 굵은 글씨예요.", 13, GRAY);
+
+        bold(text(box, "망 번호 · 데이터 망 종류", 15, INK));
+        String[] nets = {"20 : 5G NR (SA)", "13 : LTE", "3, 8, 9, 10, 15 : 3G (WCDMA·HSPA)",
+                "5, 6, 12, 14 : 3G (CDMA 계열)", "17 : 3G (TD-SCDMA)", "1, 2, 4, 7, 11, 16 : 2G",
+                "18 : Wi-Fi 통화망 (IWLAN)", "0 : 알 수 없음"};
+        int[][] codes = {{20}, {13}, {3, 8, 9, 10, 15}, {5, 6, 12, 14}, {17}, {1, 2, 4, 7, 11, 16}, {18}, {0}};
+        for (int i = 0; i < nets.length; i++) {
+            boolean on = false;
+            for (int code : codes[i]) on |= code == netType;
+            line(box, nets[i], on);
+        }
+
+        bold(text(box, "표시 번호 · 상태바용 추가 표시", 15, INK));
+        String[] marks = {"0 : 추가 표시 없음", "1 : LTE CA (주파수 묶음)", "2 : LTE Advanced Pro",
+                "3 : 5G NSA (LTE 기반 5G)", "4 : 5G NSA 초고주파 (구버전용)", "5 : 5G 고급 (5G+)"};
+        for (int i = 0; i < marks.length; i++) line(box, marks[i], i == override);
+
+        TextView close = bold(text(box, "닫기", 16, TEAL));
+        close.setGravity(Gravity.CENTER);
+        close.setPadding(0, dp(14), 0, dp(10));
+        close.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) { dialog.dismiss(); }
+        });
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        dialog.setContentView(scroll);
+        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(0));
+        dialog.show();
+        dialog.getWindow().setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.9), -2);
+    }
+
+    void line(LinearLayout box, String value, boolean on) {
+        TextView t = text(box, value, 14, on ? TEAL : GRAY);
+        if (on) bold(t);
     }
 
     static String time(long ms) {
