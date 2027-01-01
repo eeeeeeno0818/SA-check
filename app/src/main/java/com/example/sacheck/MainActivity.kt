@@ -175,6 +175,7 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(loop)
+        radar.period = 0 // 화면에서 벗어나면 애니메이션 정지
         disconnect()
     }
 
@@ -228,6 +229,15 @@ class MainActivity : Activity() {
         }
         big.setTextColor(accent)
         radar.accent = accent
+        // 절전 모드에서도 돌리되 프레임을 낮춰 배터리를 아낀다
+        val saving = getSystemService(PowerManager::class.java).isPowerSaveMode
+        radar.frame = if (saving) 33L else 16L // 절전 30fps, 평소 60fps
+        radar.period = when (s) {
+            0, 1 -> 5000L
+            2 -> 10000L
+            3 -> 16000L
+            else -> 0L
+        }
         desc.text = arrayOf("5G 단독 모드", "LTE 기반 5G (추정)", "LTE 연결", "3G 연결", "LTE·5G 연결 없음")[s]
         duration.text = "현재 상태  ${time(now - since)}"
 
